@@ -17,9 +17,7 @@
     .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
     .badge { background: #334155; padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
     .progress { display: flex; gap: 8px; margin-bottom: 20px; }
-    .dot {
-      flex: 1; height: 8px; border-radius: 4px; background: #334155; transition: 0.2s;
-    }
+    .dot { flex: 1; height: 8px; border-radius: 4px; background: #334155; transition: 0.2s; }
     .dot.active { background: #38bdf8; }
     .dot.correct { background: #22c55e; }
     .dot.wrong { background: #ef4444; }
@@ -35,11 +33,13 @@
     button.opt.wrong { background: #7f1d1d; border-color: #ef4444; }
     .results { text-align: center; }
     .emoji-grid { font-size: 1.8rem; margin: 16px 0; letter-spacing: 4px; }
-    .share-btn {
+    .btn {
       background: #22c55e; color: #052e16; border: none; padding: 14px 24px;
-      border-radius: 12px; font-size: 1rem; font-weight: 700; cursor: pointer; width: 100%;
+      border-radius: 12px; font-size: 1rem; font-weight: 700; cursor: pointer; width: 100%; margin-top: 10px;
     }
-    .share-btn:hover { background: #4ade80; }
+    .btn:hover { background: #4ade80; }
+    .btn.secondary { background: #38bdf8; color: #082f49; }
+    .btn.secondary:hover { background: #7dd3fc; }
     .sub { color: #94a3b8; font-size: 0.9rem; margin-top: 12px; }
   </style>
 </head>
@@ -47,7 +47,6 @@
   <div class="card" id="app"></div>
 
   <script>
-    // 1. EDIT YOUR DAILY QUESTIONS HERE (1 set per day)
     const DAILY_SETS = [
       [
         { cat: "Geography", icon: "🌍", q: "Which country has the most natural lakes in the world?", opts: ["Russia", "Canada", "Brazil", "Finland"], ans: 1 },
@@ -65,16 +64,27 @@
       ]
     ];
 
-    // Pick a question set automatically based on today's date
     const startEpoch = new Date("2026-01-01").getTime();
     const todayIndex = Math.floor((Date.now() - startEpoch) / 86400000);
     const dayNumber = Math.max(1, todayIndex + 1);
+    const todayKey = new Date().toDateString();
     const questions = DAILY_SETS[Math.abs(todayIndex) % DAILY_SETS.length];
 
     let current = 0;
     let history = [];
     let streak = Number(localStorage.getItem("d5_streak") || 0);
+    let endlessScore = 0;
     const app = document.getElementById("app");
+
+    function init() {
+      const saved = JSON.parse(localStorage.getItem("d5_today") || "null");
+      if (saved && saved.date === todayKey) {
+        history = saved.history;
+        showResults(true);
+      } else {
+        renderQuestion();
+      }
+    }
 
     function renderQuestion() {
       const item = questions[current];
@@ -120,18 +130,24 @@
       if (score >= 3) streak++;
       else streak = 0;
       localStorage.setItem("d5_streak", streak);
+      localStorage.setItem("d5_today", JSON.stringify({ date: todayKey, history }));
+      showResults(false);
+    }
 
+    function showResults(alreadyPlayed) {
+      const score = history.filter(Boolean).length;
       const grid = questions.map((q, i) => `${q.icon}${history[i] ? "✅" : "❌"}`).join(" ");
       const shareText = `Daily 5 #${dayNumber}: ${score}/5 (🔥 ${streak})\n${grid}`;
 
       app.innerHTML = `
         <div class="results">
-          <span class="badge">Daily #${dayNumber} Complete</span>
+          <span class="badge">${alreadyPlayed ? "Already Played Today" : "Daily #" + dayNumber + " Complete"}</span>
           <h2 style="margin-top:16px; font-size:1.8rem;">You scored ${score} / 5</h2>
           <div class="emoji-grid">${grid}</div>
           <p class="sub">Current Streak: 🔥 ${streak} day${streak === 1 ? "" : "s"}</p>
-          <button class="share-btn" onclick="copyResult(\`${shareText}\`)">Copy Score to Share</button>
-          <p class="sub" id="copied-msg">Come back tomorrow for a brand-new 5-category set!</p>
+          <button class="btn" onclick="copyResult(\`${shareText}\`)">Copy Score to Share</button>
+          <button class="btn secondary" onclick="startEndless()">Play Endless Random Mode</button>
+          <p class="sub" id="copied-msg">New Daily 5 unlocks at midnight!</p>
         </div>
       `;
     }
@@ -141,7 +157,41 @@
       document.getElementById("copied-msg").textContent = "Copied! Paste it into Discord, WhatsApp, or TikTok.";
     }
 
-    renderQuestion();
+    async function startEndless() {
+      app.innerHTML = `<div class="results"><h2>Loading random question...</h2></div>`;
+      try {
+        const res = await fetch("https://opentdb.com");
+        const data = await res.json();
+        const item = data.results[0];
+        const allOpts = [...item.incorrect_answers, item.correct_answer].sort(() => Math.random() - 0.5);
+
+        app.innerHTML = `
+          <div class="header">
+            <span class="badge">🎲 ${item.category}</span>
+            <span class="badge">Streak: ${endlessScore}</span>
+          </div>
+          <h2>${item.question}</h2>
+          <div class="options">
+            ${allOpts.map((opt, idx) => `<button class="opt" id="e-${idx}" onclick="pickEndless(${idx}, '${item.correct_answer.replace(/'/g, "\\'")}', '${opt.replace(/'/g, "\\'")}')">${opt}</button>`).join("")}
+          </div>
+          <button class="btn secondary" style="margin-top:16px;" onclick="showResults(true)">Back to Daily Score</button>
+        `;
+      } catch (e) {
+        app.innerHTML = `<div class="results"><h2>Couldn't load question.</h2><button class="btn" onclick="startEndless()">Try Again</button></div>`;
+      }
+    }
+
+    function pickEndless(idx, correct, picked) {
+      const buttons = document.querySelectorAll("button.opt");
+      buttons.forEach(b => b.disabled = true);
+      const isRight = picked === correct;
+      document.getElementById(`e-${idx}`).classList.add(isRight ? "correct" : "wrong");
+      if (isRight) endlessScore++;
+      else endlessScore = 0;
+      setTimeout(startEndless, 1000);
+    }
+
+    init();
   </script>
 </body>
 </html>
