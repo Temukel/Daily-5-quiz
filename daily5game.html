@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily 5 — All-Rounder Trivia</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; background: #0f172a; color: #f8fafc;
+      display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 16px;
+    }
+    .card {
+      background: #1e293b; width: 100%; max-width: 480px; border-radius: 16px;
+      padding: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .badge { background: #334155; padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
+    .progress { display: flex; gap: 8px; margin-bottom: 20px; }
+    .dot {
+      flex: 1; height: 8px; border-radius: 4px; background: #334155; transition: 0.2s;
+    }
+    .dot.active { background: #38bdf8; }
+    .dot.correct { background: #22c55e; }
+    .dot.wrong { background: #ef4444; }
+    h2 { font-size: 1.25rem; margin: 0 0 20px; line-height: 1.4; }
+    .options { display: flex; flex-direction: column; gap: 10px; }
+    button.opt {
+      background: #334155; color: #f8fafc; border: 2px solid transparent;
+      padding: 14px 16px; border-radius: 12px; font-size: 1rem; text-align: left;
+      cursor: pointer; transition: 0.15s; font-weight: 500;
+    }
+    button.opt:hover:not(:disabled) { background: #475569; border-color: #38bdf8; }
+    button.opt.correct { background: #166534; border-color: #22c55e; }
+    button.opt.wrong { background: #7f1d1d; border-color: #ef4444; }
+    .results { text-align: center; }
+    .emoji-grid { font-size: 1.8rem; margin: 16px 0; letter-spacing: 4px; }
+    .share-btn {
+      background: #22c55e; color: #052e16; border: none; padding: 14px 24px;
+      border-radius: 12px; font-size: 1rem; font-weight: 700; cursor: pointer; width: 100%;
+    }
+    .share-btn:hover { background: #4ade80; }
+    .sub { color: #94a3b8; font-size: 0.9rem; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="card" id="app"></div>
+
+  <script>
+    // 1. EDIT YOUR DAILY QUESTIONS HERE (1 set per day)
+    const DAILY_SETS = [
+      [
+        { cat: "Geography", icon: "🌍", q: "Which country has the most natural lakes in the world?", opts: ["Russia", "Canada", "Brazil", "Finland"], ans: 1 },
+        { cat: "Sports", icon: "⚽", q: "Which club won the 2023–24 UEFA Champions League?", opts: ["Manchester City", "Real Madrid", "Bayern Munich", "Inter Milan"], ans: 1 },
+        { cat: "Music", icon: "🎵", q: "Which artist released the album 'After Hours' in 2020?", opts: ["Drake", "The Weeknd", "Post Malone", "Bruno Mars"], ans: 1 },
+        { cat: "Gaming & Film", icon: "🎮", q: "What is the best-selling video game of all time?", opts: ["Grand Theft Auto V", "Tetris", "Minecraft", "Wii Sports"], ans: 2 },
+        { cat: "Science", icon: "🧪", q: "What is the hardest natural substance on Earth?", opts: ["Graphene", "Quartz", "Diamond", "Titanium"], ans: 2 }
+      ],
+      [
+        { cat: "Geography", icon: "🌍", q: "What is the smallest independent country in the world?", opts: ["Monaco", "Vatican City", "San Marino", "Liechtenstein"], ans: 1 },
+        { cat: "Sports", icon: "⚽", q: "How many players are on the field for one rugby union team?", opts: ["11", "13", "15", "7"], ans: 2 },
+        { cat: "Music", icon: "🎵", q: "Which band is famous for the 1975 song 'Bohemian Rhapsody'?", opts: ["Queen", "Led Zeppelin", "Pink Floyd", "The Beatles"], ans: 0 },
+        { cat: "Gaming & Film", icon: "🎮", q: "In Minecraft, what material is needed to mine Obsidian?", opts: ["Iron Pickaxe", "Gold Pickaxe", "Diamond Pickaxe", "Stone Pickaxe"], ans: 2 },
+        { cat: "Science", icon: "🧪", q: "Which planet in our solar system has the most moons?", opts: ["Jupiter", "Saturn", "Uranus", "Neptune"], ans: 1 }
+      ]
+    ];
+
+    // Pick a question set automatically based on today's date
+    const startEpoch = new Date("2026-01-01").getTime();
+    const todayIndex = Math.floor((Date.now() - startEpoch) / 86400000);
+    const dayNumber = Math.max(1, todayIndex + 1);
+    const questions = DAILY_SETS[Math.abs(todayIndex) % DAILY_SETS.length];
+
+    let current = 0;
+    let history = [];
+    let streak = Number(localStorage.getItem("d5_streak") || 0);
+    const app = document.getElementById("app");
+
+    function renderQuestion() {
+      const item = questions[current];
+      const dots = questions.map((_, i) => {
+        let cls = "dot";
+        if (i < history.length) cls += history[i] ? " correct" : " wrong";
+        else if (i === current) cls += " active";
+        return `<div class="${cls}"></div>`;
+      }).join("");
+
+      app.innerHTML = `
+        <div class="header">
+          <span class="badge">${item.icon} ${item.cat}</span>
+          <span class="badge">Daily #${dayNumber} • 🔥 ${streak}</span>
+        </div>
+        <div class="progress">${dots}</div>
+        <h2>${item.q}</h2>
+        <div class="options">
+          ${item.opts.map((opt, idx) => `<button class="opt" onclick="pick(${idx})">${opt}</button>`).join("")}
+        </div>
+      `;
+    }
+
+    function pick(idx) {
+      const buttons = document.querySelectorAll("button.opt");
+      const correctIdx = questions[current].ans;
+      buttons.forEach(b => b.disabled = true);
+
+      const isRight = idx === correctIdx;
+      buttons[idx].classList.add(isRight ? "correct" : "wrong");
+      if (!isRight) buttons[correctIdx].classList.add("correct");
+
+      history.push(isRight);
+      setTimeout(() => {
+        current++;
+        if (current < questions.length) renderQuestion();
+        else finishGame();
+      }, 900);
+    }
+
+    function finishGame() {
+      const score = history.filter(Boolean).length;
+      if (score >= 3) streak++;
+      else streak = 0;
+      localStorage.setItem("d5_streak", streak);
+
+      const grid = questions.map((q, i) => `${q.icon}${history[i] ? "✅" : "❌"}`).join(" ");
+      const shareText = `Daily 5 #${dayNumber}: ${score}/5 (🔥 ${streak})\n${grid}`;
+
+      app.innerHTML = `
+        <div class="results">
+          <span class="badge">Daily #${dayNumber} Complete</span>
+          <h2 style="margin-top:16px; font-size:1.8rem;">You scored ${score} / 5</h2>
+          <div class="emoji-grid">${grid}</div>
+          <p class="sub">Current Streak: 🔥 ${streak} day${streak === 1 ? "" : "s"}</p>
+          <button class="share-btn" onclick="copyResult(\`${shareText}\`)">Copy Score to Share</button>
+          <p class="sub" id="copied-msg">Come back tomorrow for a brand-new 5-category set!</p>
+        </div>
+      `;
+    }
+
+    function copyResult(text) {
+      navigator.clipboard.writeText(text);
+      document.getElementById("copied-msg").textContent = "Copied! Paste it into Discord, WhatsApp, or TikTok.";
+    }
+
+    renderQuestion();
+  </script>
+</body>
+</html>
