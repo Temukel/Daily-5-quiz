@@ -64,7 +64,14 @@
       ]
     ];
 
-    // Check if ?test=1 (or any number) is in the URL
+    const BACKUP_POOL = [
+      { cat: "Geography", q: "Which river flows through Cairo?", correct: "Nile", wrong: ["Amazon", "Danube", "Tigris"] },
+      { cat: "Science", q: "What gas do plants absorb from the atmosphere?", correct: "Carbon Dioxide", wrong: ["Oxygen", "Nitrogen", "Helium"] },
+      { cat: "Gaming", q: "What color is Pac-Man?", correct: "Yellow", wrong: ["Red", "Blue", "Green"] },
+      { cat: "Sports", q: "In which sport would you perform a slam dunk?", correct: "Basketball", wrong: ["Volleyball", "Tennis", "Handball"] },
+      { cat: "Film & TV", q: "Who directed the 1994 movie 'Pulp Fiction'?", correct: "Quentin Tarantino", wrong: ["Martin Scorsese", "Steven Spielberg", "Christopher Nolan"] }
+    ];
+
     const params = new URLSearchParams(window.location.search);
     const testOffset = params.has("test") ? Number(params.get("test")) : null;
     const isTestMode = testOffset !== null && !Number.isNaN(testOffset);
@@ -80,8 +87,9 @@
     let history = [];
     let streak = Number(localStorage.getItem("d5_streak") || 0);
     let endlessScore = 0;
+    let endlessQueue = [];
+    let currentEndlessCorrect = "";
     const app = document.getElementById("app");
-
     function init() {
       const saved = JSON.parse(localStorage.getItem("d5_today") || "null");
       if (!isTestMode && saved && saved.date === todayKey) {
@@ -166,38 +174,65 @@
       document.getElementById("copied-msg").textContent = "Copied! Paste it into Discord, WhatsApp, or TikTok.";
     }
 
-    async function startEndless() {
-      app.innerHTML = `<div class="results"><h2>Loading random question...</h2></div>`;
+    async function fetchEndlessBatch() {
       try {
-        const apiUrl = "https://opentdb.com" + "/api.php?amount=1";
-        const res = await fetch(apiUrl);
+        const endpoint = ["https:/", "the-trivia-api.com", "v2", "questions?limit=10"].join("/");
+        const res = await fetch(endpoint);
+        if (!res.ok) throw new Error("API error");
         const data = await res.json();
-        const item = data.results[0];
-        const allOpts = [...item.incorrect_answers, item.correct_answer].sort(() => Math.random() - 0.5);
-
-        app.innerHTML = `
-          <div class="header">
-            <span class="badge">🎲 ${item.category}</span>
-            <span class="badge">Streak: ${endlessScore}</span>
-          </div>
-          <h2>${item.question}</h2>
-          <div class="options">
-            ${allOpts.map((opt, idx) => `<button class="opt" id="e-${idx}" onclick="pickEndless(${idx}, '${item.correct_answer.replace(/'/g, "\\'")}', '${opt.replace(/'/g, "\\'")}')">${opt}</button>`).join("")}
-          </div>
-          <button class="btn secondary" style="margin-top:16px;" onclick="showResults(true)">Back to Daily Score</button>
-        `;
+        return data.map(item => ({
+          cat: item.category.replace(/_/g, " ").toUpperCase(),
+          q: item.question.text,
+          correct: item.correctAnswer,
+          wrong: item.incorrectAnswers
+        }));
       } catch (e) {
-        app.innerHTML = `<div class="results"><h2>Couldn't load question.</h2><button class="btn" onclick="startEndless()">Try Again</button></div>`;
+        return [...BACKUP_POOL].sort(() => Math.random() - 0.5);
       }
     }
 
-    function pickEndless(idx, correct, picked) {
-      const buttons = document.querySelectorAll("button.opt");
-      buttons.forEach(b => b.disabled = true);
-      const isRight = picked === correct;
-      document.getElementById(`e-${idx}`).classList.add(isRight ? "correct" : "wrong");
-      if (isRight) endlessScore++;
-      else endlessScore = 0;
+    async function startEndless() {
+      if (endlessQueue.length === 0) {
+        app.innerHTML = `<div class="results"><h2>Loading questions...</h2></div>`;
+        endlessQueue = await fetchEndlessBatch();
+      }
+      const item = endlessQueue.pop();
+      currentEndlessCorrect = item.correct;
+      const allOpts = [...item.wrong, item.correct].sort(() => Math.random() - 0.5);
+
+      app.innerHTML = `
+        <div class="header">
+          <span class="badge">🎲 ${item.cat}</span>
+          <span class="badge">Streak: ${endlessScore}</span>
+        </div>
+        <h2>${item.q}</h2>
+        <div class="options" id="endless-opts"></div>
+        <button class="btn secondary" style="margin-top:16px;" onclick="showResults(true)">Back to Daily Score</button>
+      `;
+
+      const optsContainer = document.getElementById("endless-opts");
+      allOpts.forEach(opt => {
+        const btn = document.createElement("button");
+        btn.className = "opt";
+        btn.textContent = opt;
+        btn.onclick = () => pickEndless(btn, opt);
+        optsContainer.appendChild(btn);
+      });
+    }
+
+    function pickEndless(clickedBtn, pickedText) {
+      const buttons = document.querySelectorAll("#endless-opts button.opt");
+      buttons.forEach(b => {
+        b.disabled = true;
+        if (b.textContent === currentEndlessCorrect) b.classList.add("correct");
+      });
+
+      if (pickedText === currentEndlessCorrect) {
+        endlessScore++;
+      } else {
+        clickedBtn.classList.add("wrong");
+        endlessScore = 0;
+      }
       setTimeout(startEndless, 1000);
     }
 
