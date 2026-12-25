@@ -169,7 +169,8 @@
     async function startEndless() {
       app.innerHTML = `<div class="results"><h2>Loading random question...</h2></div>`;
       try {
-        const res = await fetch("https://opentdb.com");
+        const apiUrl = "https://opentdb.com" + "/api.php?amount=1";
+        const res = await fetch(apiUrl);
         const data = await res.json();
         const item = data.results[0];
         const allOpts = [...item.incorrect_answers, item.correct_answer].sort(() => Math.random() - 0.5);
