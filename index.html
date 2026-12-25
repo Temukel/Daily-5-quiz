@@ -64,8 +64,14 @@
       ]
     ];
 
+    // Check if ?test=1 (or any number) is in the URL
+    const params = new URLSearchParams(window.location.search);
+    const testOffset = params.has("test") ? Number(params.get("test")) : null;
+    const isTestMode = testOffset !== null && !Number.isNaN(testOffset);
+
     const startEpoch = new Date("2026-01-01").getTime();
-    const todayIndex = Math.floor((Date.now() - startEpoch) / 86400000);
+    const baseIndex = Math.floor((Date.now() - startEpoch) / 86400000);
+    const todayIndex = isTestMode ? baseIndex + testOffset : baseIndex;
     const dayNumber = Math.max(1, todayIndex + 1);
     const todayKey = new Date().toDateString();
     const questions = DAILY_SETS[Math.abs(todayIndex) % DAILY_SETS.length];
@@ -78,7 +84,7 @@
 
     function init() {
       const saved = JSON.parse(localStorage.getItem("d5_today") || "null");
-      if (saved && saved.date === todayKey) {
+      if (!isTestMode && saved && saved.date === todayKey) {
         history = saved.history;
         showResults(true);
       } else {
@@ -98,7 +104,7 @@
       app.innerHTML = `
         <div class="header">
           <span class="badge">${item.icon} ${item.cat}</span>
-          <span class="badge">Daily #${dayNumber} • 🔥 ${streak}</span>
+          <span class="badge">${isTestMode ? "🧪 Test +" + testOffset : "Daily #" + dayNumber + " • 🔥 " + streak}</span>
         </div>
         <div class="progress">${dots}</div>
         <h2>${item.q}</h2>
@@ -127,10 +133,12 @@
 
     function finishGame() {
       const score = history.filter(Boolean).length;
-      if (score >= 3) streak++;
-      else streak = 0;
-      localStorage.setItem("d5_streak", streak);
-      localStorage.setItem("d5_today", JSON.stringify({ date: todayKey, history }));
+      if (!isTestMode) {
+        if (score >= 3) streak++;
+        else streak = 0;
+        localStorage.setItem("d5_streak", streak);
+        localStorage.setItem("d5_today", JSON.stringify({ date: todayKey, history }));
+      }
       showResults(false);
     }
 
@@ -141,12 +149,13 @@
 
       app.innerHTML = `
         <div class="results">
-          <span class="badge">${alreadyPlayed ? "Already Played Today" : "Daily #" + dayNumber + " Complete"}</span>
+          <span class="badge">${isTestMode ? "Test Preview Complete" : (alreadyPlayed ? "Already Played Today" : "Daily #" + dayNumber + " Complete")}</span>
           <h2 style="margin-top:16px; font-size:1.8rem;">You scored ${score} / 5</h2>
           <div class="emoji-grid">${grid}</div>
           <p class="sub">Current Streak: 🔥 ${streak} day${streak === 1 ? "" : "s"}</p>
           <button class="btn" onclick="copyResult(\`${shareText}\`)">Copy Score to Share</button>
           <button class="btn secondary" onclick="startEndless()">Play Endless Random Mode</button>
+          ${isTestMode ? `<button class="btn secondary" onclick="location.reload()">Replay Test Day</button>` : ""}
           <p class="sub" id="copied-msg">New Daily 5 unlocks at midnight!</p>
         </div>
       `;
